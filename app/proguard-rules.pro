@@ -1,0 +1,5 @@
+-keep class com.liquidtodo.app.** { *; }
+-keep class * extends androidx.glance.appwidget.action.ActionCallback { *; }
+-keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
+-keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }
+-dontwarn **
