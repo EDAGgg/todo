@@ -11,6 +11,7 @@ import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -100,7 +101,7 @@ data class WCfg(
     /** Colore di riempimento: l'opacità è lineare, 0% = completamente trasparente. */
     fun fillColor(): Color {
         val t = WTHEMES[theme.coerceIn(0, WTHEMES.lastIndex)].tint
-        return Color(t).copy(alpha = (opacity * 0.92f).coerceIn(0f, 1f))
+        return Color(t).copy(alpha = opacity.coerceIn(0f, 1f))
     }
 }
 
@@ -166,11 +167,15 @@ object GlassRenderer {
         val body = RectF(stroke / 2, stroke / 2, wf - stroke / 2, hf - stroke / 2)
         val r = min(cfg.radius * s, min(wf, hf) / 2f - stroke)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.style = Paint.Style.FILL
+        p.color = cfg.fillColor().toArgb()
+        c.drawRoundRect(body, r, r, p)
         if (cfg.sheen) {
             p.style = Paint.Style.FILL
             p.shader = LinearGradient(
                 0f, 0f, wf * .75f, hf * .75f,
-                intArrayOf(al(-1, .22f), al(-1, .04f), al(-1, 0f)), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP
+                intArrayOf(al(-1, .22f * cfg.opacity), al(-1, .04f * cfg.opacity), al(-1, 0f)),
+                floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP
             )
             c.drawRoundRect(body, r, r, p)
         }
@@ -221,12 +226,12 @@ class WidgetBig : GlanceAppWidgetReceiver() { override val glanceAppWidget: Glan
 private sealed class WRow {
     abstract val id: Long
 
-    data class H(val name: String, val color: Color, val done: Int, val total: Int) : WRow() {
-        override val id: Long get() = "h:$name:$done/$total".hashCode().toLong()
+    data class H(val sectionId: String, val name: String, val color: Color, val done: Int, val total: Int) : WRow() {
+        override val id: Long get() = "h:$sectionId".hashCode().toLong()
     }
 
     data class T(val r: TRow) : WRow() {
-        override val id: Long get() = "t:${r.task.id}:${r.done}:${r.progress}".hashCode().toLong()
+        override val id: Long get() = "t:${r.task.id}".hashCode().toLong()
     }
 }
 
@@ -243,15 +248,15 @@ fun WidgetBody(cfg: WCfg, d: Data) {
     val fg = cfg.fgColor()
     val dim = fg.copy(alpha = .62f)
     val ts = cfg.textScale
-    val overlay = if (cfg.border || cfg.sheen)
-        remember(size, cfg.radius, cfg.border, cfg.sheen) { GlassRenderer.overlay(size.width.value, size.height.value, cfg) }
-    else null
+    val overlay = remember(size, cfg.opacity, cfg.radius, cfg.border, cfg.sheen) {
+        GlassRenderer.overlay(size.width.value, size.height.value, cfg)
+    }
 
     val rows = mutableListOf<WRow>()
     groups.forEach { (s, list) ->
         val shown = if (cfg.showDone) list else list.filter { !it.done }
         if (shown.isNotEmpty()) {
-            rows.add(WRow.H(s.name, Color(s.color), list.count { it.done }, list.size))
+            rows.add(WRow.H(s.id, s.name, Color(s.color), list.count { it.done }, list.size))
             shown.forEach { rows.add(WRow.T(it)) }
         }
     }
@@ -259,8 +264,8 @@ fun WidgetBody(cfg: WCfg, d: Data) {
     val open = actionStartActivity(Intent(LocalContext.current, MainActivity::class.java))
     val tiny = size.height < 96.dp || size.width < 120.dp
 
-    Box(GlanceModifier.fillMaxSize().cornerRadius(cfg.radius.dp).background(ColorProvider(cfg.fillColor()))) {
-        if (overlay != null) Image(ImageProvider(overlay), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+    Box(GlanceModifier.fillMaxSize().cornerRadius(cfg.radius.dp)) {
+        Image(ImageProvider(overlay), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         if (tiny) {
             if (size.width >= 150.dp && size.height < 96.dp) {
                 Row(

@@ -9,7 +9,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -108,12 +107,14 @@ fun ConfigScreen(init: WCfg, onSave: (WCfg) -> Unit) {
                         .background(Brush.linearGradient(listOf(Color(0xFFFF9A8B), Color(0xFF6A82FB), Color(0xFF38EF7D)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    val bmp = remember(cfg.radius, cfg.border, cfg.sheen) { GlassRenderer.overlay(300f, 150f, cfg).asImageBitmap() }
+                    val bmp = remember(cfg.opacity, cfg.radius, cfg.border, cfg.sheen) {
+                        GlassRenderer.overlay(300f, 150f, cfg).asImageBitmap()
+                    }
                     val fg = cfg.fgColor()
                     Box(
-                        Modifier.width(300.dp).height(150.dp).clip(RoundedCornerShape(cfg.radius.dp)).background(cfg.fillColor())
+                        Modifier.width(300.dp).height(150.dp).clip(RoundedCornerShape(cfg.radius.dp))
                     ) {
-                        if (cfg.border || cfg.sheen) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                        Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
                         Column(Modifier.fillMaxSize().padding(16.dp)) {
                             Text("Oggi · 2/4 · 50%", color = fg, fontWeight = FontWeight.Bold, fontSize = (15 * cfg.textScale).sp)
                             Text("🏋️ Allenamento", color = fg, fontSize = (13 * cfg.textScale).sp, modifier = Modifier.padding(top = 8.dp))
