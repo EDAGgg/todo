@@ -86,7 +86,7 @@ data class WCfg(
     val showDesc: Boolean = false,
     val border: Boolean = true,
     val sheen: Boolean = true,
-    val scroll: Boolean = true
+    val scroll: Boolean = false
 ) {
     fun fgColor(): Color = when (textMode) {
         1 -> Color.White
@@ -98,7 +98,7 @@ data class WCfg(
     /** Colore di riempimento: l'opacità è lineare, 0% = completamente trasparente. */
     fun fillColor(): Color {
         val t = WTHEMES[theme.coerceIn(0, WTHEMES.lastIndex)].tint
-        return Color(t).copy(alpha = (opacity * 0.92f).coerceIn(0f, 1f))
+        return Color(t).copy(alpha = opacity.coerceIn(0f, 1f))
     }
 }
 
@@ -131,13 +131,13 @@ object WidgetPrefs {
                 showDesc = o.optBoolean("desc", false),
                 border = o.optBoolean("bd", true),
                 sheen = o.optBoolean("sh", true),
-                scroll = o.optBoolean("scr", true)
+                scroll = if (o.optInt("v", 0) < 1) false else o.optBoolean("scr", false)
             )
         } catch (e: Exception) { WCfg() }
     }
 
     fun put(ctx: Context, id: Int, c: WCfg) {
-        val o = JSONObject().put("theme", c.theme).put("opacity", c.opacity.toDouble()).put("radius", c.radius)
+        val o = JSONObject().put("v", 1).put("theme", c.theme).put("opacity", c.opacity.toDouble()).put("radius", c.radius)
             .put("ts", c.textScale.toDouble()).put("tm", c.textMode).put("tc", c.textColor)
             .put("sec", JSONArray(c.sections.toList()))
             .put("done", c.showDone).put("rep", c.showRepeat).put("hdr", c.showHeader).put("desc", c.showDesc)
@@ -219,12 +219,12 @@ class WidgetBig : GlanceAppWidgetReceiver() { override val glanceAppWidget: Glan
 private sealed class WRow {
     abstract val id: Long
 
-    data class H(val name: String, val color: Color, val done: Int, val total: Int) : WRow() {
-        override val id: Long get() = "h:$name:$done/$total".hashCode().toLong()
+    data class H(val sectionId: String, val name: String, val color: Color, val done: Int, val total: Int) : WRow() {
+        override val id: Long get() = "h:$sectionId".hashCode().toLong()
     }
 
     data class T(val r: TRow) : WRow() {
-        override val id: Long get() = "t:${r.task.id}:${r.done}:${r.progress}".hashCode().toLong()
+        override val id: Long get() = "t:${r.task.id}".hashCode().toLong()
     }
 }
 
@@ -232,7 +232,11 @@ private sealed class WRow {
 fun WidgetBody(cfg: WCfg, d: Data) {
     val size = LocalSize.current
     val today = LocalDate.now()
-    val groups = buildToday(d, today, false).filter { cfg.sections.isEmpty() || it.first.id in cfg.sections }
+    val groups = buildToday(d, today, false)
+        .map { (section, tasks) ->
+            section to tasks.sortedWith(compareBy<TRow>({ it.task.timeMin ?: Int.MAX_VALUE }, { it.task.createdDay }))
+        }
+        .filter { cfg.sections.isEmpty() || it.first.id in cfg.sections }
     val allRows = groups.flatMap { it.second }
     val total = allRows.size
     val done = allRows.count { it.done }
@@ -249,7 +253,7 @@ fun WidgetBody(cfg: WCfg, d: Data) {
     groups.forEach { (s, list) ->
         val shown = if (cfg.showDone) list else list.filter { !it.done }
         if (shown.isNotEmpty()) {
-            rows.add(WRow.H(s.name, Color(s.color), list.count { it.done }, list.size))
+            rows.add(WRow.H(s.id, s.name, Color(s.color), list.count { it.done }, list.size))
             shown.forEach { rows.add(WRow.T(it)) }
         }
     }
@@ -355,16 +359,21 @@ private fun TaskItem(r: TRow, cfg: WCfg, fg: Color, dim: Color) {
     val col = Color(r.section.color)
     val ts = cfg.textScale
     Row(
-        GlanceModifier.fillMaxWidth().padding(vertical = 3.dp)
-            .clickable(actionRunCallback<ToggleCb>(actionParametersOf(TaskKey to r.task.id))),
+        GlanceModifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            GlanceModifier.size((24 * ts).dp).cornerRadius((12 * ts).dp)
-                .background(ColorProvider(if (r.done) col.copy(alpha = .95f) else col.copy(alpha = .30f))),
+            GlanceModifier.size((36 * ts).dp)
+                .clickable(actionRunCallback<ToggleCb>(actionParametersOf(TaskKey to r.task.id))),
             contentAlignment = Alignment.Center
         ) {
-            Text(if (r.done) "✓" else "", style = TextStyle(color = ColorProvider(Color.White), fontSize = (14 * ts).sp, fontWeight = FontWeight.Bold))
+            Box(
+                GlanceModifier.size((24 * ts).dp).cornerRadius((12 * ts).dp)
+                    .background(ColorProvider(if (r.done) col.copy(alpha = .95f) else col.copy(alpha = .30f))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (r.done) "✓" else "", style = TextStyle(color = ColorProvider(Color.White), fontSize = (14 * ts).sp, fontWeight = FontWeight.Bold))
+            }
         }
         Spacer(GlanceModifier.width(8.dp))
         Box(
@@ -378,7 +387,7 @@ private fun TaskItem(r: TRow, cfg: WCfg, fg: Color, dim: Color) {
             Text(
                 r.task.title, maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(if (r.done) dim else fg), fontSize = (13 * ts).sp, fontWeight = FontWeight.Medium,
+                    color = ColorProvider(if (r.done) fg.copy(alpha = .55f) else fg), fontSize = (13 * ts).sp, fontWeight = FontWeight.Medium,
                     textDecoration = if (r.done) TextDecoration.LineThrough else TextDecoration.None
                 )
             )
