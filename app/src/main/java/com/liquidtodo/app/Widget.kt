@@ -17,6 +17,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
@@ -259,6 +260,7 @@ fun WidgetBody(cfg: WCfg, d: Data) {
         }
     }
     val firstPending = allRows.firstOrNull { !it.done }
+    val context = LocalContext.current
     val open = actionStartActivity(Intent(context, MainActivity::class.java))
     val tiny = size.height < 96.dp || size.width < 120.dp
 
