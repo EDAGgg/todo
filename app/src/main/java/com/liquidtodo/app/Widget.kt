@@ -1,6 +1,7 @@
 package com.liquidtodo.app
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -258,7 +259,7 @@ fun WidgetBody(cfg: WCfg, d: Data) {
         }
     }
     val firstPending = allRows.firstOrNull { !it.done }
-    val open = actionStartActivity<MainActivity>()
+    val open = actionStartActivity(Intent(context, MainActivity::class.java))
     val tiny = size.height < 96.dp || size.width < 120.dp
 
     Box(GlanceModifier.fillMaxSize().cornerRadius(cfg.radius.dp).background(ColorProvider(cfg.fillColor()))) {
